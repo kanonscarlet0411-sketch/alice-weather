@@ -1,4 +1,4 @@
-const CACHE_NAME = "alice-weather-v6";
+const CACHE_NAME = "alice-weather-v7";
 
 const ASSETS_TO_CACHE = [
   "./",
