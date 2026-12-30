@@ -392,13 +392,17 @@
       "……コーヒーはまだ温かいですよ。……続き、進めますか？"
     ];
 
+    const SLEEP_LINE = "……すぅ、すぅ……";
+
     const DEFAULT_COORDS = { lat: 34.8208, lon: 136.9886, label: "HEKINAN" };
     const NIGHT_SLEEP_DELAY_MS = 30000; // 夜モードで無操作が30秒続いたら閉じ絵固定
+    const AUTO_LINE_INTERVAL_MS = 90000; // 90秒ごとに自動ランダム切替
 
     let resolvedMode = "normal";
     let isNightSleeping = false;
     let isNightBlinking = false;
     let sleepTimer = null;
+    let autoLineTimer = null;
 
     let lastLineIndexByMode = {};
     let lastWakeLineIndex = -1;
@@ -501,9 +505,30 @@
             isNightBlinking = false;
             elBlink.classList.remove("is-blinking");
             applyCharacterImage();
+
+            currentDialogue = SLEEP_LINE;
+            prevRenderedMode = resolvedMode;
+            elDialogue.textContent = currentDialogue;
           }
         }, NIGHT_SLEEP_DELAY_MS);
       }
+    }
+
+    function startAutoDialogueLoop() {
+      clearInterval(autoLineTimer);
+      autoLineTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (resolvedMode === "night" && isNightSleeping) {
+          currentDialogue = SLEEP_LINE;
+          prevRenderedMode = resolvedMode;
+          elDialogue.textContent = currentDialogue;
+          return;
+        }
+
+        currentDialogue = pickModeLine(resolvedMode);
+        prevRenderedMode = resolvedMode;
+        elDialogue.textContent = currentDialogue;
+      }, AUTO_LINE_INTERVAL_MS);
     }
 
     function renderState() {
@@ -548,7 +573,10 @@
       elWind.textContent =
         latestWeather.wind !== null ? `風 ${Number(latestWeather.wind).toFixed(1)}m/s` : "風 --m/s";
 
-      if (!currentDialogue || prevRenderedMode !== resolvedMode) {
+      if (resolvedMode === "night" && isNightSleeping) {
+        currentDialogue = SLEEP_LINE;
+        prevRenderedMode = resolvedMode;
+      } else if (!currentDialogue || prevRenderedMode !== resolvedMode) {
         currentDialogue = pickModeLine(resolvedMode);
         prevRenderedMode = resolvedMode;
       }
@@ -666,6 +694,7 @@
 
       armNightSleepTimer();
       renderState();
+      startAutoDialogueLoop();
 
       elCharContainer.classList.remove("tap");
       void elCharContainer.offsetWidth;
@@ -684,6 +713,7 @@
     setInterval(syncWeatherWithGeo, 1000 * 60 * 30);
 
     scheduleBlink();
+    startAutoDialogueLoop();
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
