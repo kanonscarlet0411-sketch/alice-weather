@@ -386,14 +386,25 @@
       ]
     };
 
+    const WAKE_LINES = [
+      "……ん、起きています。何かご用でしょうか？",
+      "……今、少しだけ目を閉じていました。……お呼びですか？",
+      "……コーヒーはまだ温かいですよ。……続き、進めますか？"
+    ];
+
     const DEFAULT_COORDS = { lat: 34.8208, lon: 136.9886, label: "HEKINAN" };
     const NIGHT_SLEEP_DELAY_MS = 30000; // 夜モードで無操作が30秒続いたら閉じ絵固定
 
     let resolvedMode = "normal";
-    let lineIndex = 0;
     let isNightSleeping = false;
     let isNightBlinking = false;
     let sleepTimer = null;
+
+    let lastLineIndexByMode = {};
+    let lastWakeLineIndex = -1;
+    let currentDialogue = "";
+    let prevRenderedMode = null;
+
     let latestWeather = {
       temp: null,
       precip: null,
@@ -441,6 +452,30 @@
       if (hour >= 19 || hour < 7) return "night";
       if ((code >= 51 && code <= 67) || (code >= 80 && code <= 99)) return "rain";
       return "normal";
+    }
+
+    function pickRandomFromPool(pool, prevIdx) {
+      if (!pool || pool.length === 0) return { text: "", index: -1 };
+      if (pool.length === 1) return { text: pool[0], index: 0 };
+
+      let nextIdx = Math.floor(Math.random() * pool.length);
+      if (nextIdx === prevIdx) {
+        nextIdx = (nextIdx + 1) % pool.length;
+      }
+      return { text: pool[nextIdx], index: nextIdx };
+    }
+
+    function pickModeLine(mode) {
+      const pool = LINES[mode] || LINES.normal;
+      const picked = pickRandomFromPool(pool, lastLineIndexByMode[mode]);
+      lastLineIndexByMode[mode] = picked.index;
+      return picked.text;
+    }
+
+    function pickWakeLine() {
+      const picked = pickRandomFromPool(WAKE_LINES, lastWakeLineIndex);
+      lastWakeLineIndex = picked.index;
+      return picked.text;
     }
 
     function applyCharacterImage() {
@@ -513,8 +548,11 @@
       elWind.textContent =
         latestWeather.wind !== null ? `風 ${Number(latestWeather.wind).toFixed(1)}m/s` : "風 --m/s";
 
-      const pool = LINES[resolvedMode];
-      elDialogue.textContent = pool[lineIndex % pool.length];
+      if (!currentDialogue || prevRenderedMode !== resolvedMode) {
+        currentDialogue = pickModeLine(resolvedMode);
+        prevRenderedMode = resolvedMode;
+      }
+      elDialogue.textContent = currentDialogue;
     }
 
     async function fetchWeather(lat, lon, label) {
@@ -617,9 +655,18 @@
     }
 
     document.getElementById("stage").addEventListener("click", () => {
-      lineIndex += 1;
-      renderState();
+      const wasSleeping = resolvedMode === "night" && isNightSleeping;
+
+      if (wasSleeping) {
+        currentDialogue = pickWakeLine();
+      } else {
+        currentDialogue = pickModeLine(resolvedMode);
+      }
+      prevRenderedMode = resolvedMode;
+
       armNightSleepTimer();
+      renderState();
+
       elCharContainer.classList.remove("tap");
       void elCharContainer.offsetWidth;
       elCharContainer.classList.add("tap");
