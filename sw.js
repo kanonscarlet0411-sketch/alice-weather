@@ -1,17 +1,20 @@
-const CACHE_NAME = "alice-weather-v2";
-const CORE_ASSETS = [
+const CACHE_NAME = "alice-weather-v6";
+
+const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./assets/normal.png",
-  "./assets/sunny.png",
+  "./assets/blink.png",
   "./assets/rain.png",
-  "./assets/night.png"
+  "./assets/rain_blink.png",
+  "./assets/night.png",
+  "./assets/night_blink.png"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
   );
   self.skipWaiting();
 });
@@ -30,34 +33,12 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  const { request } = event;
-  if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
-
-  // 天気APIは常に最新を優先し、失敗時のみキャッシュへフォールバック
-  if (url.hostname.includes("open-meteo.com")) {
-    event.respondWith(
-      fetch(request).catch(() => caches.match(request))
-    );
+  // 天気API（外部通信）はキャッシュせず常に最新を取得
+  if (!event.request.url.startsWith(self.location.origin)) {
     return;
   }
 
-  // 同一オリジンの静的ファイルはキャッシュ優先＋裏で更新
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || networkFetch;
-      })
-    );
-  }
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
 });
