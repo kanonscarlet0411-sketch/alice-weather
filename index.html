@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b111b" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/normal.png" />
+  <title>A.L.I.C.E. Weather Gadget</title>
+  <style>
+    :root {
+      --bg-top: #0b111b;
+      --bg-bottom: #131f33;
+      --holo: #4be3ff;
+      --holo-soft: rgba(75, 227, 255, 0.2);
+      --text: #e8f4ff;
+      --muted: #8fa6bd;
+      --stage-glow: rgba(75, 227, 255, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 20%, var(--bg-bottom), var(--bg-top) 75%);
+      color: var(--text);
+      font-family: "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
+      overflow: hidden;
+    }
+
+    .device {
+      position: relative;
+      width: min(100vw, 430px);
+      height: min(100dvh, 860px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px 16px 14px;
+      background:
+        radial-gradient(circle at 50% 18%, var(--stage-glow), transparent 58%),
+        linear-gradient(180deg, var(--bg-bottom) 0%, var(--bg-top) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.015) 0px,
+          rgba(255, 255, 255, 0.015) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+      border: 1px solid rgba(75, 227, 255, 0.18);
+      border-radius: 28px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      transition: background 0.45s ease, border-color 0.45s ease;
+    }
+
+    /* モード別グラデーション＆ライティング */
+    .device.mode-normal {
+      --bg-top: #0d1624;
+      --bg-bottom: #1a2d44;
+      --stage-glow: rgba(75, 227, 255, 0.16);
+    }
+
+    .device.mode-sunny {
+      --bg-top: #1c3149;
+      --bg-bottom: #2c4a66;
+      --stage-glow: rgba(255, 228, 168, 0.24);
+    }
+
+    .device.mode-rain {
+      --bg-top: #0a131e;
+      --bg-bottom: #172738;
+      --stage-glow: rgba(110, 175, 220, 0.15);
+    }
+
+    .device.mode-night {
+      --bg-top: #060911;
+      --bg-bottom: #0d1526;
+      --stage-glow: rgba(75, 130, 255, 0.11);
+    }
+
+    @media (max-width: 480px) {
+      .device {
+        border-radius: 0;
+        border: none;
+      }
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .clock {
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .refresh-btn {
+      background: rgba(75, 227, 255, 0.12);
+      color: var(--holo);
+      border: 1px solid rgba(75, 227, 255, 0.35);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 6px 0 4px;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      z-index: 1;
+    }
+
+    /* 左上オーバーレイのミニ気象カード（3行維持・左寄せ） */
+    .hud-card {
+      position: absolute;
+      top: 2px;
+      left: 0;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: rgba(10, 20, 34, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(75, 227, 255, 0.38);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 12px var(--holo-soft);
+      pointer-events: none;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .hud-temp {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 0 8px rgba(75, 227, 255, 0.5);
+    }
+
+    .hud-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--holo);
+      letter-spacing: 0.03em;
+    }
+
+    .hud-minmax {
+      font-size: 10px;
+      line-height: 1.2;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .hud-minmax .hi {
+      color: #ff9e80;
+    }
+
+    .hud-minmax .lo {
+      color: #82d8ff;
+    }
+
+    .hud-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9.5px;
+      line-height: 1.2;
+      color: var(--muted);
+    }
+
+    .hud-meta .sep {
+      opacity: 0.4;
+    }
+
+    /* 足元の接地シャドウ・床ライン */
+    .stage::before {
+      content: "";
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 62%;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(75, 227, 255, 0.2), transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .character {
+      position: relative;
+      z-index: 1;
+      display: block;
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      transform-origin: bottom center;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
+      transition: transform 0.22s ease, filter 0.25s ease;
+    }
+
+    .device.mode-rain .character {
+      transform: translateX(6%);
+    }
+
+    .character.tap {
+      transform: translateY(-6px) scale(1.015);
+    }
+
+    .device.mode-rain .character.tap {
+      transform: translateX(6%) translateY(-6px) scale(1.015);
+    }
+
+    .character.night-dim {
+      filter: brightness(0.88) contrast(0.96) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.72));
+    }
+
+    .dialogue-box {
+      padding: 11px 14px;
+      border-radius: 16px;
+      background: rgba(10, 18, 30, 0.85);
+      border: 1px solid rgba(75, 227, 255, 0.28);
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .dialogue-name {
+      font-size: 11px;
+      color: var(--holo);
+      margin-bottom: 2px;
+    }
+
+    .dialogue-text {
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="device mode-normal" id="device">
+    <header class="top-bar">
+      <span id="location-label">HEKINAN / AUTO</span>
+      <span class="clock" id="clock">--:--</span>
+      <button class="refresh-btn" id="refresh-btn" type="button">更新</button>
+    </header>
+
+    <section class="stage" id="stage" aria-label="アリス表示エリア">
+      <div class="hud-card" aria-label="気象データ">
+        <div class="hud-top">
+          <div class="hud-temp" id="temp">--℃</div>
+          <div class="hud-label" id="weather-label">待機中</div>
+        </div>
+        <div class="hud-minmax" id="minmax">
+          <span class="hi">--°</span> / <span class="lo">--°</span>
+        </div>
+        <div class="hud-meta">
+          <span id="precip">降水 --%</span>
+          <span class="sep">·</span>
+          <span id="wind">風 --m/s</span>
+        </div>
+      </div>
+      <img class="character" id="character" src="./assets/normal.png" alt="A.L.I.C.E." />
+    </section>
+
+    <section class="dialogue-box">
+      <div class="dialogue-name">A.L.I.C.E.</div>
+      <div class="dialogue-text" id="dialogue">……天気データ、取得中です。少々お待ちください。</div>
+    </section>
+  </main>
+
+  <script>
+    const ASSETS = {
+      normal: "./assets/normal.png",
+      sunny: "./assets/sunny.png",
+      rain: "./assets/rain.png",
+      night: "./assets/night.png"
+    };
+
+    const LINES = {
+      normal: [
+        "……本日の気象データ、左上に展開済みです。ご確認をお願いいたします。",
+        "現時点で特異な天候変化はありません。……予定に支障はないかと。",
+        "連続タップは非推奨ですが……どうしてもと言うなら、少しだけお付き合いします。"
+      ],
+      sunny: [
+        "……日射量が上昇しています。遮光モードの調整と、水分補給を推奨します。",
+        "本日は晴天です。……眩しいですね。ですが、快適なら悪くありません。",
+        "外出される際は、熱中症と紫外線にご注意ください。……無事の帰還を、お待ちしております。"
+      ],
+      rain: [
+        "……降水を検知しました。外装センサーへの影響は軽微ですが、傘の携行を推奨します。",
+        "路面が滑りやすくなっております。……転倒されると、私も少し気になりますのでお気をつけて。",
+        "湿度が上がっていますね。……お戻りの際は、体を冷やさないよう温かくしてください。"
+      ],
+      night: [
+        "日が落ちてきましたね。……今日の疲れ、少しでも抜けるといいのですが。",
+        "……夜気配が深まってきました。温かい飲み物でも用意しますか？",
+        "遅くまでお疲れ様です。……無理をしすぎないタイミングで、休んでくださいね。"
+      ]
+    };
+
+    const DEFAULT_COORDS = { lat: 34.8208, lon: 136.9886, label: "HEKINAN" };
+
+    let resolvedMode = "normal";
+    let lineIndex = 0;
+    let latestWeather = {
+      temp: null,
+      precip: null,
+      code: null,
+      wind: null,
+      tempMax: null,
+      tempMin: null
+    };
+
+    const elDevice = document.getElementById("device");
+    const elClock = document.getElementById("clock");
+    const elChar = document.getElementById("character");
+    const elTemp = document.getElementById("temp");
+    const elMinMax = document.getElementById("minmax");
+    const elPrecip = document.getElementById("precip");
+    const elWind = document.getElementById("wind");
+    const elWeatherLabel = document.getElementById("weather-label");
+    const elDialogue = document.getElementById("dialogue");
+    const elLocation = document.getElementById("location-label");
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      elClock.textContent = `${hh}:${mm}`;
+    }
+
+    function weatherCodeToLabel(code) {
+      if (code === null || code === undefined) return "未取得";
+      if (code === 0) return "快晴";
+      if (code <= 2) return "晴れ";
+      if (code === 3) return "曇り";
+      if (code >= 51 && code <= 67) return "雨";
+      if (code >= 71 && code <= 77) return "雪";
+      if (code >= 80 && code <= 82) return "にわか雨";
+      if (code >= 95) return "雷雨";
+      return `コード ${code}`;
+    }
+
+    function decideMode(code) {
+      const hour = new Date().getHours();
+      if (hour >= 19 || hour < 7) return "night";
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 99)) return "rain";
+      if (code === 0 || code === 1) return "sunny";
+      return "normal";
+    }
+
+    function renderState() {
+      resolvedMode = decideMode(latestWeather.code);
+      elDevice.className = `device mode-${resolvedMode}`;
+      elChar.src = ASSETS[resolvedMode];
+      elChar.classList.toggle("night-dim", resolvedMode === "night");
+
+      elWeatherLabel.textContent = weatherCodeToLabel(latestWeather.code);
+      elTemp.textContent = latestWeather.temp !== null ? `${Math.round(latestWeather.temp)}℃` : "--℃";
+
+      const hi = latestWeather.tempMax !== null ? `${Math.round(latestWeather.tempMax)}°` : "--°";
+      const lo = latestWeather.tempMin !== null ? `${Math.round(latestWeather.tempMin)}°` : "--°";
+      elMinMax.innerHTML = `<span class="hi">${hi}</span> / <span class="lo">${lo}</span>`;
+
+      elPrecip.textContent = latestWeather.precip !== null ? `降水 ${latestWeather.precip}%` : "降水 --%";
+      elWind.textContent =
+        latestWeather.wind !== null ? `風 ${Number(latestWeather.wind).toFixed(1)}m/s` : "風 --m/s";
+
+      const pool = LINES[resolvedMode];
+      elDialogue.textContent = pool[lineIndex % pool.length];
+    }
+
+    async function fetchWeather(lat, lon, label) {
+      elLocation.textContent = `${label} / SYNC`;
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+        `&current=temperature_2m,weather_code,wind_speed_10m` +
+        `&hourly=precipitation_probability` +
+        `&daily=temperature_2m_max,temperature_2m_min` +
+        `&wind_speed_unit=ms&timezone=Asia%2FTokyo&forecast_days=1`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP error");
+        const data = await res.json();
+        const hourIdx = new Date().getHours();
+        latestWeather = {
+          temp: data.current?.temperature_2m ?? null,
+          code: data.current?.weather_code ?? null,
+          wind: data.current?.wind_speed_10m ?? null,
+          precip: data.hourly?.precipitation_probability?.[hourIdx] ?? null,
+          tempMax: data.daily?.temperature_2m_max?.[0] ?? null,
+          tempMin: data.daily?.temperature_2m_min?.[0] ?? null
+        };
+        elLocation.textContent = `${label} / LIVE`;
+      } catch {
+        elLocation.textContent = `${label} / FALLBACK`;
+      }
+      renderState();
+    }
+
+    function syncWeatherWithGeo() {
+      if (!navigator.geolocation) {
+        fetchWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon, DEFAULT_COORDS.label);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          fetchWeather(pos.coords.latitude.toFixed(2), pos.coords.longitude.toFixed(2), "GPS");
+        },
+        () => {
+          fetchWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon, DEFAULT_COORDS.label);
+        },
+        { timeout: 4000 }
+      );
+    }
+
+    document.getElementById("stage").addEventListener("click", () => {
+      lineIndex += 1;
+      renderState();
+      elChar.classList.remove("tap");
+      void elChar.offsetWidth;
+      elChar.classList.add("tap");
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", () => {
+      syncWeatherWithGeo();
+    });
+
+    updateClock();
+    setInterval(updateClock, 15000);
+    renderState();
+    syncWeatherWithGeo();
+    setInterval(syncWeatherWithGeo, 1000 * 60 * 30);
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

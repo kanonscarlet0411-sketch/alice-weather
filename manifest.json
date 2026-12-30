@@ -1,0 +1,24 @@
+{
+  "name": "A.L.I.C.E. Weather Gadget",
+  "short_name": "A.L.I.C.E.",
+  "description": "クーデレ系アシスタント「A.L.I.C.E.」搭載のウェザーガジェットPWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b111b",
+  "theme_color": "#0b111b",
+  "icons": [
+    {
+      "src": "./assets/normal.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/normal.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
