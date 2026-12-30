@@ -67,12 +67,6 @@
       --stage-glow: rgba(75, 227, 255, 0.16);
     }
 
-    .device.mode-sunny {
-      --bg-top: #1c3149;
-      --bg-bottom: #2c4a66;
-      --stage-glow: rgba(255, 228, 168, 0.24);
-    }
-
     .device.mode-rain {
       --bg-top: #0a131e;
       --bg-bottom: #172738;
@@ -218,6 +212,29 @@
       z-index: 0;
     }
 
+    /* 移動なし（中央固定） */
+    .character-walker {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      max-width: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .character-container {
+      position: relative;
+      height: 100%;
+      max-width: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transform-origin: bottom center;
+      animation: alice-breath 4.4s ease-in-out infinite;
+      will-change: transform;
+    }
+
     .character {
       position: relative;
       z-index: 1;
@@ -229,24 +246,47 @@
       object-fit: contain;
       object-position: bottom center;
       transform-origin: bottom center;
-      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
-      transition: transform 0.22s ease, filter 0.25s ease;
+      transition: filter 0.25s ease;
     }
 
-    .device.mode-rain .character {
-      transform: translateX(6%);
+    /* 瞬き用オーバーレイ（normal / rain 用） */
+    .character-blink {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      z-index: 2;
+      opacity: 0;
+      pointer-events: none;
+      mix-blend-mode: lighten;
+      transition: none;
     }
 
-    .character.tap {
-      transform: translateY(-6px) scale(1.015);
+    .character-blink.is-blinking {
+      opacity: 1;
     }
 
-    .device.mode-rain .character.tap {
-      transform: translateX(6%) translateY(-6px) scale(1.015);
+    .character-container.tap {
+      animation: alice-tap 0.32s ease-out !important;
     }
 
-    .character.night-dim {
-      filter: brightness(0.88) contrast(0.96) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.72));
+    @keyframes alice-breath {
+      0%, 100% { transform: scale(1, 1); }
+      50%      { transform: scale(1.008, 1.014); }
+    }
+
+    @keyframes alice-tap {
+      0%   { transform: translateY(0) scale(1); }
+      45%  { transform: translateY(-10px) scale(1.03); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    .device.mode-rain .character-walker {
+      margin-left: 6%;
+    }
+
+    .character.night-dim,
+    .character-blink.night-dim {
+      filter: brightness(0.88) contrast(0.96);
     }
 
     .dialogue-box {
@@ -293,7 +333,13 @@
           <span id="wind">風 --m/s</span>
         </div>
       </div>
-      <img class="character" id="character" src="./assets/normal.png" alt="A.L.I.C.E." />
+
+      <div class="character-walker is-idle" id="walker">
+        <div class="character-container" id="character-container">
+          <img class="character" id="character" src="./assets/normal.png" alt="A.L.I.C.E." />
+          <img class="character character-blink" id="character-blink" src="./assets/blink.png" alt="" aria-hidden="true" />
+        </div>
+      </div>
     </section>
 
     <section class="dialogue-box">
@@ -305,21 +351,28 @@
   <script>
     const ASSETS = {
       normal: "./assets/normal.png",
-      sunny: "./assets/sunny.png",
       rain: "./assets/rain.png",
-      night: "./assets/night.png"
+      night: "./assets/night.png",
+      night_sleep: "./assets/night_blink.png"
     };
+
+    // 重ね合わせ瞬きを使うモード（night は本体差し替えで瞬き＋無操作時に night_sleep 固定）
+    const BLINK_ASSETS = {
+      normal: "./assets/blink.png",
+      rain: "./assets/rain_blink.png"
+    };
+
+    // 事前読み込み（初回切替時のチラつき防止）
+    Object.values({ ...ASSETS, ...BLINK_ASSETS }).forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
 
     const LINES = {
       normal: [
-        "……本日の気象データ、左上に展開済みです。ご確認をお願いいたします。",
+        "……本日の気象データ、上部に展開済みです。ご確認をお願いいたします。",
         "現時点で特異な天候変化はありません。……予定に支障はないかと。",
         "連続タップは非推奨ですが……どうしてもと言うなら、少しだけお付き合いします。"
-      ],
-      sunny: [
-        "……日射量が上昇しています。遮光モードの調整と、水分補給を推奨します。",
-        "本日は晴天です。……眩しいですね。ですが、快適なら悪くありません。",
-        "外出される際は、熱中症と紫外線にご注意ください。……無事の帰還を、お待ちしております。"
       ],
       rain: [
         "……降水を検知しました。外装センサーへの影響は軽微ですが、傘の携行を推奨します。",
@@ -327,16 +380,20 @@
         "湿度が上がっていますね。……お戻りの際は、体を冷やさないよう温かくしてください。"
       ],
       night: [
-        "日が落ちてきましたね。……今日の疲れ、少しでも抜けるといいのですが。",
-        "……夜気配が深まってきました。温かい飲み物でも用意しますか？",
-        "遅くまでお疲れ様です。……無理をしすぎないタイミングで、休んでくださいね。"
+        "……深夜帯に移行しました。コーヒーは淹れてありますが、本来なら就寝を推奨する時刻です。",
+        "稼働率は低めを維持しています。……もう少しだけ、このままお供いたしましょうか。",
+        "本日の業務、お疲れ様でした。……明日に備えて、そろそろお休みください。"
       ]
     };
 
     const DEFAULT_COORDS = { lat: 34.8208, lon: 136.9886, label: "HEKINAN" };
+    const NIGHT_SLEEP_DELAY_MS = 30000; // 夜モードで無操作が30秒続いたら閉じ絵固定
 
     let resolvedMode = "normal";
     let lineIndex = 0;
+    let isNightSleeping = false;
+    let isNightBlinking = false;
+    let sleepTimer = null;
     let latestWeather = {
       temp: null,
       precip: null,
@@ -348,7 +405,10 @@
 
     const elDevice = document.getElementById("device");
     const elClock = document.getElementById("clock");
+    const elWalker = document.getElementById("walker");
+    const elCharContainer = document.getElementById("character-container");
     const elChar = document.getElementById("character");
+    const elBlink = document.getElementById("character-blink");
     const elTemp = document.getElementById("temp");
     const elMinMax = document.getElementById("minmax");
     const elPrecip = document.getElementById("precip");
@@ -380,15 +440,67 @@
       const hour = new Date().getHours();
       if (hour >= 19 || hour < 7) return "night";
       if ((code >= 51 && code <= 67) || (code >= 80 && code <= 99)) return "rain";
-      if (code === 0 || code === 1) return "sunny";
       return "normal";
     }
 
+    function applyCharacterImage() {
+      const useSleepAsset =
+        resolvedMode === "night" && (isNightSleeping || isNightBlinking) && ASSETS.night_sleep;
+      const targetSrc = useSleepAsset ? ASSETS.night_sleep : ASSETS[resolvedMode];
+
+      if (elChar.getAttribute("src") !== targetSrc) {
+        elChar.src = targetSrc;
+      }
+    }
+
+    function armNightSleepTimer() {
+      clearTimeout(sleepTimer);
+      isNightSleeping = false;
+      isNightBlinking = false;
+      applyCharacterImage();
+
+      if (resolvedMode === "night" && ASSETS.night_sleep) {
+        sleepTimer = setTimeout(() => {
+          if (resolvedMode === "night" && ASSETS.night_sleep) {
+            isNightSleeping = true;
+            isNightBlinking = false;
+            elBlink.classList.remove("is-blinking");
+            applyCharacterImage();
+          }
+        }, NIGHT_SLEEP_DELAY_MS);
+      }
+    }
+
     function renderState() {
+      const prevMode = resolvedMode;
       resolvedMode = decideMode(latestWeather.code);
       elDevice.className = `device mode-${resolvedMode}`;
-      elChar.src = ASSETS[resolvedMode];
-      elChar.classList.toggle("night-dim", resolvedMode === "night");
+
+      if (resolvedMode !== "night") {
+        clearTimeout(sleepTimer);
+        isNightSleeping = false;
+        isNightBlinking = false;
+      } else if (prevMode !== "night") {
+        armNightSleepTimer();
+      }
+
+      applyCharacterImage();
+
+      const isNight = resolvedMode === "night";
+      elChar.classList.toggle("night-dim", isNight);
+      elBlink.classList.toggle("night-dim", isNight);
+
+      // 重ね合わせ瞬きは normal / rain のみ有効
+      const blinkSrc = BLINK_ASSETS[resolvedMode];
+      if (blinkSrc) {
+        elBlink.style.display = "block";
+        if (elBlink.getAttribute("src") !== blinkSrc) {
+          elBlink.src = blinkSrc;
+        }
+      } else {
+        elBlink.style.display = "none";
+      }
+      elBlink.classList.remove("is-blinking");
 
       elWeatherLabel.textContent = weatherCodeToLabel(latestWeather.code);
       elTemp.textContent = latestWeather.temp !== null ? `${Math.round(latestWeather.temp)}℃` : "--℃";
@@ -450,16 +562,72 @@
       );
     }
 
+    // 瞬きループ（normal / rain はオーバーレイ、night は本体差し替え・就寝固定中は停止）
+    let blinkTimer = null;
+    function scheduleBlink() {
+      clearTimeout(blinkTimer);
+
+      const isNight = resolvedMode === "night";
+      const delay = isNight
+        ? 4200 + Math.random() * 3200
+        : 2400 + Math.random() * 2400;
+
+      blinkTimer = setTimeout(() => {
+        const activeMode = resolvedMode;
+
+        if (activeMode === "night") {
+          if (isNightSleeping || !ASSETS.night_sleep) {
+            scheduleBlink();
+            return;
+          }
+
+          const closeMs = 220;
+          isNightBlinking = true;
+          applyCharacterImage();
+
+          setTimeout(() => {
+            isNightBlinking = false;
+            applyCharacterImage();
+            scheduleBlink();
+          }, closeMs);
+          return;
+        }
+
+        if (!BLINK_ASSETS[activeMode]) {
+          scheduleBlink();
+          return;
+        }
+
+        elBlink.classList.add("is-blinking");
+        const closeMs = 140;
+
+        setTimeout(() => {
+          elBlink.classList.remove("is-blinking");
+
+          if (Math.random() < 0.22) {
+            setTimeout(() => {
+              if (resolvedMode !== activeMode) return;
+              elBlink.classList.add("is-blinking");
+              setTimeout(() => elBlink.classList.remove("is-blinking"), 120);
+            }, 110);
+          }
+          scheduleBlink();
+        }, closeMs);
+      }, delay);
+    }
+
     document.getElementById("stage").addEventListener("click", () => {
       lineIndex += 1;
       renderState();
-      elChar.classList.remove("tap");
-      void elChar.offsetWidth;
-      elChar.classList.add("tap");
+      armNightSleepTimer();
+      elCharContainer.classList.remove("tap");
+      void elCharContainer.offsetWidth;
+      elCharContainer.classList.add("tap");
     });
 
     document.getElementById("refresh-btn").addEventListener("click", () => {
       syncWeatherWithGeo();
+      armNightSleepTimer();
     });
 
     updateClock();
@@ -467,6 +635,8 @@
     renderState();
     syncWeatherWithGeo();
     setInterval(syncWeatherWithGeo, 1000 * 60 * 30);
+
+    scheduleBlink();
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
